@@ -34,6 +34,7 @@ html, body {
   width: 1400px;
   height: 820px;
   transform-origin: 0 0;
+  transition: transform 0.38s ease;
   z-index: 2;
 }
 
@@ -42,11 +43,21 @@ html, body {
   margin: 0;
   cursor: pointer;
   z-index: 2;
-  transition: transform 0.15s ease;
+  transition: opacity 0.25s ease;
 }
 
-.part:hover {
+.part:hover,
+.part.active {
   z-index: 5;
+}
+
+.part.dim {
+  opacity: 0.22;
+}
+
+.part:hover img,
+.part:focus-visible img {
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.56)) brightness(1.06);
 }
 
 .part img {
@@ -55,4 +66,69 @@ html, body {
   height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.48));
+}
+
+#progress {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: #f3eee6;
+  background: rgba(25, 18, 12, 0.72);
+  border-radius: 4px;
+  z-index: 10;
+}
+
+#note {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  width: min(360px, calc(100vw - 28px));
+  padding: 14px 16px;
+  background: #221b15;
+  border: 1px solid #4e3f32;
+  border-radius: 6px;
+  color: #f3eee6;
+  line-height: 1.45;
+  z-index: 12;
+}
+
+#note-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#note-title {
+  margin: 0;
+  font-size: 16px;
+}
+
+#back-btn {
+  padding: 3px 9px;
+  border: 1px solid #6b5847;
+  border-radius: 4px;
+  background: #31261d;
+  color: #f3eee6;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#back-btn:hover {
+  background: #403227;
+}
+
+#note-about {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+#note-tip {
+  margin: 0;
+  font-size: 13px;
+  color: #d6c8b6;
 }
