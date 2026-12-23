@@ -37,7 +37,7 @@ export const PARTS = [
     id: 'mobo',
     name: 'Motherboard (ATX)',
     src: './assets/mobo.png',
-    x: 478, y: 96, w: 460, h: 550, rot: 0,
+    x: 473, y: 108, w: 476, h: 590, rot: 0,
     about: 'The big board that ties everything together so the CPU, RAM, SSD, GPU, and power supply can talk to each other.',
     tip: "Easier to put the CPU, RAM, and SSD on it while it's still outside the case. Then it screws onto the metal standoffs inside."
   },

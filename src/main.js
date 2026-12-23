@@ -30,10 +30,10 @@ function zoomTo(part) {
   const cx = part.x + part.w / 2;
   const cy = part.y + part.h / 2;
   const fit = getFitScale();
-  const maxScale = Math.min((vw * 0.72) / part.w, (vh * 0.62) / part.h, 2.4);
+  const maxScale = Math.min((vw * 0.72) / part.w, (vh * 0.56) / part.h, 2.4);
   const scale = Math.max(fit * 1.08, maxScale);
   const x = vw / 2 - cx * scale;
-  const y = vh * 0.40 - cy * scale;
+  const y = vh * 0.36 - cy * scale;
   desk.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
 }
 
@@ -43,6 +43,7 @@ function openPart(part) {
   noteAbout.textContent = part.about;
   noteTip.textContent = part.tip;
   note.hidden = false;
+  progress.hidden = true;
 
   seen.add(part.id);
   progress.textContent = `${seen.size}/${PARTS.length} checked`;
@@ -58,6 +59,7 @@ function openPart(part) {
 function resetView() {
   activePart = null;
   note.hidden = true;
+  progress.hidden = false;
 
   for (const fig of figures.values()) {
     fig.classList.remove('active', 'dim');
