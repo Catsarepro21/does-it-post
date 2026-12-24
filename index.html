@@ -9,7 +9,12 @@
 <body>
   <main id="viewport">
     <div id="desk"></div>
-    <p id="progress">0/7 checked</p>
+
+    <div id="controls">
+      <p id="progress">0/7 checked</p>
+      <button id="reset-btn" type="button" hidden>reset</button>
+      <button id="mode-btn" type="button">build it</button>
+    </div>
 
     <aside id="note" hidden>
       <div id="note-top">
@@ -19,6 +24,8 @@
       <p id="note-about"></p>
       <p id="note-tip"></p>
     </aside>
+
+    <p id="status" hidden></p>
   </main>
 
   <script type="module" src="src/main.js"></script>
