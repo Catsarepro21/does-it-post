@@ -1,5 +1,3 @@
-export const DESK_BG = './assets/desk.jpg';
-
 export const PARTS = [
   {
     id: 'cpu',

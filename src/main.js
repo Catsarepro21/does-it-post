@@ -342,8 +342,7 @@ function playBeep() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.16);
-  } catch (err) {
-    // ignore if browser blocks audio
+  } catch {
   }
 }
 
