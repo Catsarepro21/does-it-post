@@ -452,11 +452,10 @@ html, body {
 }
 
 #viewport.fix-mode .part[data-id="ram"]::before,
-#viewport.fix-mode .part[data-id="ssd"]::before,
-#viewport.fix-mode .part[data-id="gpu"]::before {
+#viewport.fix-mode .part[data-id="ssd"]::before {
   content: "";
   position: absolute;
-  inset: -12px;
+  inset: -10px;
 }
 
 .part.loose-hint img {

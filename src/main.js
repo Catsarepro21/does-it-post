@@ -55,7 +55,7 @@ const hintedParts = new Set();
 const LOOSE_OFFSETS = {
   ram: { dx: 14, dy: -10, drot: -16 },
   gpu: { dx: -12, dy: 16, drot: -6 },
-  ssd: { dx: 10, dy: 12, drot: -14 }
+  ssd: { dx: 6, dy: -8, drot: -14 }
 };
 
 const BOARD_SLOTS = {
@@ -193,13 +193,14 @@ function placeAllParts() {
       setBox(fig, getCaseBox(), 2);
       fig.classList.remove('tucked');
     } else if (mode === 'fix' || (mode === 'build' && installed.has(part.id))) {
-      const z = part.id === 'mobo' ? 3 : (part.id === 'gpu' ? 5 : (part.id === 'psu' ? 1 : 4));
+      let z = part.id === 'mobo' ? 3 : (part.id === 'gpu' ? 5 : (part.id === 'psu' ? 1 : 4));
       const box = getSlotBox(part.id);
       if (mode === 'fix' && looseParts.has(part.id) && LOOSE_OFFSETS[part.id]) {
         const off = LOOSE_OFFSETS[part.id];
         box.x += off.dx;
         box.y += off.dy;
         box.rot += off.drot;
+        z = 6;
       }
       setBox(fig, box, z);
       fig.classList.toggle('tucked', part.id === 'psu');
