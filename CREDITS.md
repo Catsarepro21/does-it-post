@@ -8,3 +8,8 @@
 - GPU: `MSI_GeForce_RTX_3070_VENTUS_3X_OC.jpg` by TheStriker (CC BY 4.0) — https://commons.wikimedia.org/wiki/File:MSI_GeForce_RTX_3070_VENTUS_3X_OC.jpg
 - PSU: `CMPSU-620HX.jpg` by Reubentg (Public Domain) — https://commons.wikimedia.org/wiki/File:CMPSU-620HX.jpg
 - Case: `NZXT_H500i_case_empty_10-13-2018.jpg` by Saucy (CC BY 4.0) — https://commons.wikimedia.org/wiki/File:NZXT_H500i_case_empty_10-13-2018.jpg
+- Monitor: `Computer_monitor_remix_transparent.png` (Public Domain, based on `Computer_monitor.jpg` by Zzubnik) — https://commons.wikimedia.org/wiki/File:Computer_monitor_remix_transparent.png
+- HDMI plug: `HDMI-Connector.jpg` (Public Domain) — https://commons.wikimedia.org/wiki/File:HDMI-Connector.jpg
+- HDMI port: `HDMI_Connector_2.svg` (CC BY 4.0) — https://commons.wikimedia.org/wiki/File:HDMI_Connector_2.svg
+- Power inlet: `C14_Power_Connector.svg` (CC BY 4.0) — https://commons.wikimedia.org/wiki/File:C14_Power_Connector.svg
+- Power plug: `IEC_60320_C13.svg` (Public Domain) — https://commons.wikimedia.org/wiki/File:IEC_60320_C13.svg

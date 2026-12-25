@@ -5,12 +5,25 @@ const desk = document.getElementById('desk');
 const progress = document.getElementById('progress');
 const modeBtn = document.getElementById('mode-btn');
 const resetBtn = document.getElementById('reset-btn');
+const powerBtn = document.getElementById('power-btn');
 const note = document.getElementById('note');
 const noteTitle = document.getElementById('note-title');
 const noteAbout = document.getElementById('note-about');
 const noteTip = document.getElementById('note-tip');
 const backBtn = document.getElementById('back-btn');
 const statusEl = document.getElementById('status');
+
+const monitorEl = document.getElementById('monitor');
+const screenEl = document.getElementById('screen');
+const wiresEl = document.getElementById('wires');
+const hdmiWire = document.getElementById('hdmi-wire');
+const acWire = document.getElementById('ac-wire');
+const portMobo = document.getElementById('port-mobo');
+const portGpu = document.getElementById('port-gpu');
+const acInlet = document.getElementById('ac-inlet');
+const psuSwitch = document.getElementById('psu-switch');
+const hdmiEl = document.getElementById('hdmi');
+const powerCordEl = document.getElementById('powercord');
 
 const seen = new Set();
 const installed = new Set();
@@ -21,6 +34,10 @@ let mode = 'guide';
 let activePart = null;
 let selectedId = null;
 let statusTimer = null;
+let cableOn = 'mobo';
+let acPlugged = false;
+let psuOn = false;
+let powered = false;
 
 const BOARD_SLOTS = {
   cpu: { rx: 0.485, ry: 0.26,  rw: 0.16, rh: 0.13, rot: 0 },
@@ -28,11 +45,30 @@ const BOARD_SLOTS = {
   ssd: { rx: 0.34,  ry: 0.435, rw: 0.28, rh: 0.06, rot: 0 }
 };
 
-const CASE_SLOTS = {
-  mobo: { x: 1052, y: 444, w: 120, h: 148, rot: 0 },
-  psu:  { x: 1054, y: 556, w: 68,  h: 55,  rot: 0 },
-  gpu:  { x: 1044, y: 514, w: 112, h: 46,  rot: 0 }
+const CASE_HERO = { x: 400, y: 72, w: 600, h: 596, rot: 0 };
+const CASE_DONE_WIDE = { x: 740, y: 80, w: 580, h: 576, rot: 0 };
+const CASE_DONE_TALL = { x: 70, y: 486, w: 500, h: 496, rot: 0 };
+const MONITOR_WIDE = { x: 68, y: 120, w: 500, h: 550 };
+const MONITOR_TALL = { x: 110, y: 4, w: 420, h: 462 };
+
+const CASE_INTERIOR = {
+  mobo: { rx: 0.22, ry: 0.13,  rw: 0.36, rh: 0.46, rot: 0 },
+  psu:  { rx: 0.15, ry: 0.58,  rw: 0.21, rh: 0.19, rot: 0 },
+  gpu:  { rx: 0.19, ry: 0.365, rw: 0.39, rh: 0.15, rot: 0 }
 };
+
+const CASE_STAGE_WAITING = {
+  gpu: { x: 34,   y: 310, w: 330, h: 158, rot: -1 },
+  psu: { x: 1030, y: 240, w: 315, h: 255, rot: 0.7 }
+};
+
+function isBootStage() {
+  return mode === 'build' && installed.size === 6;
+}
+
+function isPortraitBoot() {
+  return isBootStage() && viewport.clientHeight > viewport.clientWidth;
+}
 
 const PART_NAMES = {
   cpu: 'CPU',
@@ -53,9 +89,22 @@ function getFitScale() {
 }
 
 function fitDesk() {
+  const vw = viewport.clientWidth;
+  const vh = viewport.clientHeight;
+  if (isPortraitBoot()) {
+    const boxW = 640;
+    const boxH = 1010;
+    const reserveBottom = 116;
+    const usableH = Math.max(260, vh - reserveBottom);
+    const scale = Math.min(vw / boxW, usableH / boxH);
+    const x = (vw - boxW * scale) / 2;
+    const y = Math.max(6, (usableH - boxH * scale) / 2);
+    desk.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    return;
+  }
   const scale = getFitScale();
-  const x = (viewport.clientWidth - 1400 * scale) / 2;
-  const y = (viewport.clientHeight - 820 * scale) / 2;
+  const x = (vw - 1400 * scale) / 2;
+  const y = (vh - 820 * scale) / 2;
   desk.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
 }
 
@@ -81,8 +130,15 @@ function setBox(fig, box, z) {
   if (z !== undefined) fig.style.zIndex = String(z);
 }
 
+function getCaseBox() {
+  if (isBootStage()) return isPortraitBoot() ? CASE_DONE_TALL : CASE_DONE_WIDE;
+  if (mode === 'build' && installed.has('mobo')) return CASE_HERO;
+  const c = partById.get('case');
+  return { x: c.x, y: c.y, w: c.w, h: c.h, rot: c.rot };
+}
+
 function getMoboBox() {
-  if (installed.has('mobo')) return CASE_SLOTS.mobo;
+  if (installed.has('mobo')) return getSlotBox('mobo');
   const m = partById.get('mobo');
   return { x: m.x, y: m.y, w: m.w, h: m.h, rot: m.rot };
 }
@@ -99,24 +155,240 @@ function getSlotBox(id) {
       rot: s.rot
     };
   }
-  return CASE_SLOTS[id];
+  const c = getCaseBox();
+  const s = CASE_INTERIOR[id];
+  return {
+    x: c.x + c.w * s.rx,
+    y: c.y + c.h * s.ry,
+    w: c.w * s.rw,
+    h: c.h * s.rh,
+    rot: s.rot
+  };
 }
 
 function placeAllParts() {
+  const caseStage = mode === 'build' && installed.has('mobo');
   for (const part of PARTS) {
     const fig = figures.get(part.id);
-    if (mode === 'build' && installed.has(part.id)) {
-      const z = part.id === 'mobo' ? 3 : (part.id === 'gpu' || part.id === 'psu' ? 5 : 4);
+    if (part.id === 'case') {
+      setBox(fig, getCaseBox(), 2);
+      fig.classList.remove('tucked');
+    } else if (mode === 'build' && installed.has(part.id)) {
+      const z = part.id === 'mobo' ? 3 : (part.id === 'gpu' ? 5 : (part.id === 'psu' ? 1 : 4));
       setBox(fig, getSlotBox(part.id), z);
+      fig.classList.toggle('tucked', part.id === 'psu');
+    } else if (caseStage && CASE_STAGE_WAITING[part.id]) {
+      setBox(fig, CASE_STAGE_WAITING[part.id], 2);
+      fig.classList.remove('tucked');
     } else {
       setBox(fig, part, 2);
+      fig.classList.remove('tucked');
     }
   }
 }
 
+function getDeskScale() {
+  if (isPortraitBoot()) {
+    const usableH = Math.max(260, viewport.clientHeight - 116);
+    return Math.min(viewport.clientWidth / 640, usableH / 1010);
+  }
+  return getFitScale();
+}
+
+function updateWires() {
+  const tall = isPortraitBoot();
+  const hx = parseFloat(hdmiEl.style.left) + 16;
+  const hy = parseFloat(hdmiEl.style.top) + 12;
+  const hStart = tall ? { x: 260, y: 315 } : { x: 460, y: 380 };
+  const hPath = tall
+    ? `M ${hStart.x} ${hStart.y} C 18 ${hStart.y + 40}, 10 ${hy}, ${hx} ${hy}`
+    : `M ${hStart.x} ${hStart.y} C 620 470, 670 ${hy + 35}, ${hx} ${hy}`;
+  hdmiWire.setAttribute('d', hPath);
+
+  const ax = parseFloat(powerCordEl.style.left) + 32;
+  const ay = parseFloat(powerCordEl.style.top) + 46;
+  const aStartX = tall ? ax - 28 : 610;
+  const aStartY = tall ? 1180 : 940;
+  const aPath = `M ${aStartX} ${aStartY} C ${aStartX} ${ay + 95}, ${ax} ${ay + 70}, ${ax} ${ay}`;
+  acWire.setAttribute('d', aPath);
+}
+
+function placeBootItems() {
+  const tall = isPortraitBoot();
+  const m = tall ? MONITOR_TALL : MONITOR_WIDE;
+  monitorEl.style.left = `${m.x}px`;
+  monitorEl.style.top = `${m.y}px`;
+  monitorEl.style.width = `${m.w}px`;
+  monitorEl.style.height = `${m.h}px`;
+
+  const c = getCaseBox();
+  const moboX = c.x + c.w * 0.11;
+  const moboY = c.y + c.h * 0.23;
+  const gpuX = c.x + c.w * 0.09;
+  const gpuY = c.y + c.h * 0.42;
+  const acX = c.x + c.w * 0.09;
+  const acY = c.y + c.h * 0.67;
+
+  portMobo.style.left = `${moboX}px`;
+  portMobo.style.top = `${moboY}px`;
+  portGpu.style.left = `${gpuX}px`;
+  portGpu.style.top = `${gpuY}px`;
+
+  acInlet.style.left = `${acX}px`;
+  acInlet.style.top = `${acY}px`;
+  psuSwitch.style.left = `${acX + 80}px`;
+  psuSwitch.style.top = `${acY}px`;
+  psuSwitch.classList.toggle('on', psuOn);
+
+  const hx = (cableOn === 'gpu' ? gpuX : moboX) - 70;
+  const hy = (cableOn === 'gpu' ? gpuY : moboY) - 22;
+  hdmiEl.style.left = `${hx}px`;
+  hdmiEl.style.top = `${hy}px`;
+  hdmiEl.style.width = '94px';
+  hdmiEl.style.height = '68px';
+
+  const px = acPlugged ? acX + 4 : (tall ? acX - 18 : acX - 78);
+  const py = acPlugged ? acY + 4 : acY + 84;
+  powerCordEl.style.left = `${px}px`;
+  powerCordEl.style.top = `${py}px`;
+  powerCordEl.style.width = '64px';
+  powerCordEl.style.height = '54px';
+
+  updateWires();
+}
+
+function updateFinalScene() {
+  const show = isBootStage();
+  for (const el of [monitorEl, portMobo, portGpu, acInlet, psuSwitch, hdmiEl, powerCordEl, powerBtn]) {
+    el.hidden = !show;
+  }
+  wiresEl.toggleAttribute('hidden', !show);
+  wiresEl.style.display = show ? 'block' : 'none';
+
+  if (show) {
+    wiresEl.setAttribute('viewBox', isPortraitBoot() ? '0 0 640 1010' : '0 0 1400 820');
+    wiresEl.style.width = isPortraitBoot() ? '640px' : '1400px';
+    wiresEl.style.height = isPortraitBoot() ? '1010px' : '820px';
+    placeBootItems();
+    if (!powered) {
+      screenEl.className = '';
+      screenEl.textContent = '';
+    }
+  } else {
+    powered = false;
+    screenEl.className = '';
+    screenEl.textContent = '';
+  }
+
+  fitDesk();
+}
+
+function setCable(target) {
+  cableOn = target;
+  placeBootItems();
+  if (cableOn === 'gpu') {
+    if (powered) {
+      powered = false;
+      screenEl.className = '';
+      screenEl.textContent = '';
+    }
+    showStatus('HDMI is in the GPU now. Try power.', '');
+  } else {
+    if (powered) {
+      screenEl.className = 'no-signal';
+      screenEl.textContent = 'no signal';
+    }
+    showStatus('That top port is the motherboard. Move it down to the GPU.', 'warn');
+  }
+}
+
+function toggleAcCord() {
+  acPlugged = !acPlugged;
+  placeBootItems();
+  if (!acPlugged) {
+    powered = false;
+    screenEl.className = '';
+    screenEl.textContent = '';
+    showStatus('Power cord unplugged.', '');
+  } else {
+    showStatus('Power cord is in.', '');
+  }
+}
+
+function togglePsuSwitch() {
+  psuOn = !psuOn;
+  placeBootItems();
+  if (!psuOn) {
+    powered = false;
+    screenEl.className = '';
+    screenEl.textContent = '';
+    showStatus('PSU switch is off.', '');
+  } else {
+    showStatus('PSU switch is on I.', '');
+  }
+}
+
+function playBeep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.16);
+  } catch (err) {
+    // ignore if browser blocks audio
+  }
+}
+
+function tryPowerOn() {
+  if (!acPlugged) {
+    powered = false;
+    screenEl.className = '';
+    screenEl.textContent = '';
+    showStatus('Nothing happens. The power cord is still unplugged.', 'warn');
+    return;
+  }
+  if (!psuOn) {
+    powered = false;
+    screenEl.className = '';
+    screenEl.textContent = '';
+    showStatus('Still dead. Flip the switch on the back of the PSU from O to I.', 'warn');
+    return;
+  }
+
+  powered = true;
+  if (cableOn === 'mobo') {
+    screenEl.className = 'no-signal';
+    screenEl.textContent = 'no signal';
+    showStatus('No signal. Drag the HDMI cable down to the GPU.', 'warn');
+    return;
+  }
+
+  screenEl.className = 'bios';
+  screenEl.textContent = [
+    'POST OK',
+    '',
+    'CPU:  Ryzen 9 7900X',
+    'RAM:  32GB DDR5',
+    'NVMe: Samsung 980 PRO',
+    'GPU:  RTX 3070',
+    '',
+    'Press DEL to enter BIOS'
+  ].join('\n');
+  playBeep();
+  showStatus('Beep. It posted.', 'done');
+}
+
 function getHintText() {
   if (installed.size === 6) {
-    return 'Build is all together and ready to boot.';
+    return 'Everything is in. Plug it in, flip the PSU switch, and hit power.';
   }
   if (!boardReady()) {
     return 'Put the CPU, RAM, and SSD on the motherboard first.';
@@ -131,11 +403,11 @@ function showStatus(text, kind) {
   clearTimeout(statusTimer);
   statusEl.textContent = text;
   statusEl.className = kind || '';
-  if (kind === 'warn') {
+  if (kind === 'warn' && installed.size < 6) {
     statusTimer = setTimeout(() => {
       if (mode === 'build') {
         statusEl.textContent = getHintText();
-        statusEl.className = installed.size === 6 ? 'done' : '';
+        statusEl.className = '';
       }
     }, 2800);
   }
@@ -165,8 +437,9 @@ function tryPlace(partId, targetId) {
       selectedId = null;
       placeAllParts();
       updateTargets();
+      updateFinalScene();
       resetBtn.hidden = false;
-      showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+      showStatus(getHintText(), '');
       return true;
     }
     if (targetId === 'case') {
@@ -190,8 +463,9 @@ function tryPlace(partId, targetId) {
     selectedId = null;
     placeAllParts();
     updateTargets();
+    updateFinalScene();
     resetBtn.hidden = false;
-    showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+    showStatus(getHintText(), '');
     return true;
   }
 
@@ -208,8 +482,9 @@ function tryPlace(partId, targetId) {
     selectedId = null;
     placeAllParts();
     updateTargets();
+    updateFinalScene();
     resetBtn.hidden = false;
-    showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+    showStatus(getHintText(), '');
     return true;
   }
 
@@ -279,7 +554,8 @@ function setMode(nextMode) {
     resetBtn.hidden = installed.size === 0;
     placeAllParts();
     updateTargets();
-    showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+    updateFinalScene();
+    showStatus(getHintText(), '');
   } else {
     statusEl.hidden = true;
     resetBtn.hidden = true;
@@ -288,6 +564,7 @@ function setMode(nextMode) {
     if (seen.size === PARTS.length) modeBtn.classList.add('ready');
     placeAllParts();
     updateTargets();
+    updateFinalScene();
     fitDesk();
   }
 }
@@ -295,9 +572,14 @@ function setMode(nextMode) {
 function resetBuild() {
   installed.clear();
   selectedId = null;
+  cableOn = 'mobo';
+  acPlugged = false;
+  psuOn = false;
+  powered = false;
   resetBtn.hidden = true;
   placeAllParts();
   updateTargets();
+  updateFinalScene();
   showStatus(getHintText(), '');
 }
 
@@ -404,7 +686,7 @@ function setupPartEvents(fig, part) {
         if (selectedId) {
           showStatus(`Picked up ${PART_NAMES[part.id]}. Now tap where it goes.`, '');
         } else {
-          showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+          showStatus(getHintText(), '');
         }
       }
     }
@@ -437,6 +719,126 @@ for (const part of PARTS) {
   desk.appendChild(fig);
 }
 
+function hits(el, x, y) {
+  const r = el.getBoundingClientRect();
+  return x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 24 && y <= r.bottom + 24;
+}
+
+function setupItemDrag(el, onMove, onDrop, onTap) {
+  let drag = null;
+
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    drag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startLeft: parseFloat(el.style.left),
+      startTop: parseFloat(el.style.top),
+      scale: getDeskScale(),
+      moved: false
+    };
+    el.setPointerCapture(e.pointerId);
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    el.classList.add('dragging');
+    el.style.left = `${drag.startLeft + dx / drag.scale}px`;
+    el.style.top = `${drag.startTop + dy / drag.scale}px`;
+    updateWires();
+    onMove(e.clientX, e.clientY);
+  });
+
+  function finish(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const moved = drag.moved;
+    drag = null;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    el.classList.remove('dragging');
+    if (moved) {
+      onDrop(e.clientX, e.clientY);
+    } else {
+      onTap();
+    }
+  }
+
+  el.addEventListener('pointerup', finish);
+  el.addEventListener('pointercancel', () => {
+    if (!drag) return;
+    drag = null;
+    el.classList.remove('dragging');
+    portMobo.classList.remove('hover');
+    portGpu.classList.remove('hover');
+    acInlet.classList.remove('hover');
+    placeBootItems();
+  });
+}
+
+setupItemDrag(
+  hdmiEl,
+  (x, y) => {
+    portMobo.classList.toggle('hover', hits(portMobo, x, y));
+    portGpu.classList.toggle('hover', hits(portGpu, x, y));
+  },
+  (x, y) => {
+    portMobo.classList.remove('hover');
+    portGpu.classList.remove('hover');
+    if (hits(portGpu, x, y)) {
+      setCable('gpu');
+    } else if (hits(portMobo, x, y)) {
+      setCable('mobo');
+    } else {
+      placeBootItems();
+    }
+  },
+  () => setCable(cableOn === 'mobo' ? 'gpu' : 'mobo')
+);
+
+setupItemDrag(
+  powerCordEl,
+  (x, y) => {
+    acInlet.classList.toggle('hover', hits(acInlet, x, y));
+  },
+  (x, y) => {
+    acInlet.classList.remove('hover');
+    if (hits(acInlet, x, y)) {
+      if (!acPlugged) toggleAcCord();
+      else placeBootItems();
+    } else {
+      if (acPlugged) toggleAcCord();
+      else placeBootItems();
+    }
+  },
+  () => toggleAcCord()
+);
+
+portMobo.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setCable('mobo');
+});
+portGpu.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setCable('gpu');
+});
+acInlet.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleAcCord();
+});
+psuSwitch.addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePsuSwitch();
+});
+
+powerBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  tryPowerOn();
+});
+
 modeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   setMode(mode === 'guide' ? 'build' : 'guide');
@@ -453,7 +855,7 @@ viewport.addEventListener('click', () => {
   } else if (mode === 'build' && selectedId) {
     selectedId = null;
     updateTargets();
-    showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+    showStatus(getHintText(), '');
   }
 });
 document.addEventListener('keydown', (e) => {
@@ -463,7 +865,7 @@ document.addEventListener('keydown', (e) => {
   } else if (mode === 'build' && selectedId) {
     selectedId = null;
     updateTargets();
-    showStatus(getHintText(), installed.size === 6 ? 'done' : '');
+    showStatus(getHintText(), '');
   }
 });
 
@@ -471,9 +873,10 @@ window.addEventListener('resize', () => {
   if (mode === 'guide' && activePart) {
     zoomTo(activePart);
   } else {
-    fitDesk();
+    placeAllParts();
+    updateFinalScene();
   }
 });
 
 placeAllParts();
-fitDesk();
+updateFinalScene();
