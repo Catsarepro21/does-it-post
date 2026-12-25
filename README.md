@@ -1,17 +1,19 @@
 # Does It POST?
 
-Small browser page for clicking through PC parts and putting a build together.
+Interactive PC building guide in the browser. Click around the parts on the desk to see what they do, then switch to build mode and try to actually get it to boot.
 
-Live version: https://catsarepro21.github.io/does-it-post/
+Try it: https://catsarepro21.github.io/does-it-post/
 
-Click any part on the desk to zoom in and see what it does. In build mode, put the CPU, RAM, and SSD on the motherboard first, move the board into the case, add the PSU and GPU, then plug in the power cord, flip the PSU switch, move the HDMI cable off the motherboard onto the GPU, and hit power.
+## What's in it
 
-## Running locally
+- Click any part on the desk to zoom in and read what it does and where it goes
+- Build mode where you put the CPU, RAM, and SSD on the motherboard, drop it in the case, and install the PSU and GPU
+- Boot test at the end where you have to plug in the power cord, flip the PSU switch, and move the HDMI cable from the motherboard to the GPU before it'll POST
 
-Plain HTML/CSS/JS with no build step. Since it uses ES modules, serve the folder locally instead of opening `index.html` directly:
+Made with plain HTML, CSS, and JS (no frameworks or build step). To run it locally, serve the folder since it uses ES modules:
 
-```sh
+```bash
 python3 -m http.server
 ```
 
-Photo and SVG credits are in [CREDITS.md](CREDITS.md).
+All part photos and SVGs are from Wikimedia Commons - links in [CREDITS.md](CREDITS.md).
