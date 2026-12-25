@@ -374,8 +374,8 @@ function tryPowerOn() {
   screenEl.textContent = [
     'POST OK',
     '',
-    'CPU:  Ryzen 9 7900X',
-    'RAM:  32GB DDR5',
+    'CPU:  Core i7-8700K',
+    'RAM:  32GB DDR4',
     'NVMe: Samsung 980 PRO',
     'GPU:  RTX 3070',
     '',

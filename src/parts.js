@@ -1,7 +1,7 @@
 export const PARTS = [
   {
     id: 'cpu',
-    name: 'CPU (Ryzen 9 7900X)',
+    name: 'CPU (Core i7-8700K)',
     src: './assets/cpu.png',
     x: 84, y: 80, w: 165, h: 165, rot: -1.5,
     about: 'This is what actually runs your programs and does the math. Every app you open goes through here.',
@@ -9,7 +9,7 @@ export const PARTS = [
   },
   {
     id: 'ram',
-    name: 'RAM (32GB DDR5)',
+    name: 'RAM (32GB DDR4)',
     src: './assets/ram.png',
     x: 274, y: 92, w: 155, h: 145, rot: 1,
     about: "Short-term memory for whatever is open right now so the CPU doesn't have to wait on storage. Everything in here clears out when you shut down.",
