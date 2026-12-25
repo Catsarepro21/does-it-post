@@ -1,14 +1,14 @@
 # Does It POST?
 
-Interactive PC building guide in the browser. Click around the parts on the desk to see what they do, then switch to build mode and try to actually get it to boot.
+Interactive PC building and troubleshooting guide in the browser. Click around the parts on the desk to see what they do, put the build together, and then try diagnosing 6 broken PCs using motherboard debug LEDs and BIOS beep codes.
 
 Try it: https://catsarepro21.github.io/does-it-post/
 
 ## What's in it
 
-- Click any part on the desk to zoom in and read what it does and where it goes
-- Build mode where you put the CPU, RAM, and SSD on the motherboard, drop it in the case, and install the PSU and GPU
-- Boot test at the end where you have to plug in the power cord, flip the PSU switch, and move the HDMI cable from the motherboard to the GPU before it'll POST
+- Desk guide where you zoom into each part to see what it does and where it goes
+- Build mode where you seat the CPU, RAM, and SSD on the motherboard, move it into the case, install the PSU and GPU, wire it up, and watch the 4-stage POST check (`CPU -> DRAM -> VGA -> BOOT`)
+- Fix a PC mode with 6 broken rigs (PSU switch off, wrong HDMI port, loose RAM with 3 long beeps, sagging GPU with 1 long + 3 short beeps, unseated M.2 SSD that stops at BIOS, and a multi-fault used PC)
 
 Made with plain HTML, CSS, and JS (no frameworks or build step). To run it locally, serve the folder since it uses ES modules:
 

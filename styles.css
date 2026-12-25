@@ -274,7 +274,10 @@ html, body {
   position: fixed;
   right: calc(14px + env(safe-area-inset-right));
   bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   z-index: 11;
@@ -290,6 +293,8 @@ html, body {
 }
 
 #mode-btn,
+#fix-btn,
+#next-btn,
 #reset-btn,
 #back-btn,
 #power-btn {
@@ -303,6 +308,8 @@ html, body {
 }
 
 #mode-btn:hover,
+#fix-btn:hover,
+#next-btn:hover,
 #reset-btn:hover,
 #back-btn:hover,
 #power-btn:hover {
@@ -310,6 +317,8 @@ html, body {
 }
 
 #mode-btn.ready,
+#fix-btn.ready,
+#next-btn.ready,
 #power-btn {
   background: #d8a657;
   border-color: #f2c982;
@@ -318,6 +327,8 @@ html, body {
 }
 
 #mode-btn.ready:hover,
+#fix-btn.ready:hover,
+#next-btn.ready:hover,
 #power-btn:hover {
   background: #e5b76b;
 }
@@ -438,4 +449,16 @@ html, body {
 
 .led-row.fail {
   color: #ffd3ce;
+}
+
+#viewport.fix-mode .part[data-id="ram"]::before,
+#viewport.fix-mode .part[data-id="ssd"]::before,
+#viewport.fix-mode .part[data-id="gpu"]::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.part.loose-hint img {
+  filter: drop-shadow(0 0 8px rgba(242, 201, 130, 0.85)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.52));
 }

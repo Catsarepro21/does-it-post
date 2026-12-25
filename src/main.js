@@ -1,9 +1,12 @@
 import { PARTS } from './parts.js';
+import { CASES } from './cases.js';
 
 const viewport = document.getElementById('viewport');
 const desk = document.getElementById('desk');
 const progress = document.getElementById('progress');
 const modeBtn = document.getElementById('mode-btn');
+const fixBtn = document.getElementById('fix-btn');
+const nextBtn = document.getElementById('next-btn');
 const resetBtn = document.getElementById('reset-btn');
 const powerBtn = document.getElementById('power-btn');
 const note = document.getElementById('note');
@@ -42,6 +45,18 @@ let psuOn = false;
 let powered = false;
 let audioCtx = null;
 let postTimers = [];
+let buildPosted = false;
+let buildWiring = { cableOn: 'mobo', acPlugged: false, psuOn: false };
+let caseIndex = 0;
+let caseSolved = false;
+const looseParts = new Set();
+const hintedParts = new Set();
+
+const LOOSE_OFFSETS = {
+  ram: { dx: 14, dy: -10, drot: -16 },
+  gpu: { dx: -12, dy: 16, drot: -6 },
+  ssd: { dx: 10, dy: 12, drot: -14 }
+};
 
 const BOARD_SLOTS = {
   cpu: { rx: 0.485, ry: 0.26,  rw: 0.16, rh: 0.13, rot: 0 },
@@ -67,7 +82,7 @@ const CASE_STAGE_WAITING = {
 };
 
 function isBootStage() {
-  return mode === 'build' && installed.size === 6;
+  return mode === 'fix' || (mode === 'build' && installed.size === 6);
 }
 
 function isPortraitBoot() {
@@ -142,7 +157,7 @@ function getCaseBox() {
 }
 
 function getMoboBox() {
-  if (installed.has('mobo')) return getSlotBox('mobo');
+  if (mode === 'fix' || installed.has('mobo')) return getSlotBox('mobo');
   const m = partById.get('mobo');
   return { x: m.x, y: m.y, w: m.w, h: m.h, rot: m.rot };
 }
@@ -177,9 +192,16 @@ function placeAllParts() {
     if (part.id === 'case') {
       setBox(fig, getCaseBox(), 2);
       fig.classList.remove('tucked');
-    } else if (mode === 'build' && installed.has(part.id)) {
+    } else if (mode === 'fix' || (mode === 'build' && installed.has(part.id))) {
       const z = part.id === 'mobo' ? 3 : (part.id === 'gpu' ? 5 : (part.id === 'psu' ? 1 : 4));
-      setBox(fig, getSlotBox(part.id), z);
+      const box = getSlotBox(part.id);
+      if (mode === 'fix' && looseParts.has(part.id) && LOOSE_OFFSETS[part.id]) {
+        const off = LOOSE_OFFSETS[part.id];
+        box.x += off.dx;
+        box.y += off.dy;
+        box.rot += off.drot;
+      }
+      setBox(fig, box, z);
       fig.classList.toggle('tucked', part.id === 'psu');
     } else if (caseStage && CASE_STAGE_WAITING[part.id]) {
       setBox(fig, CASE_STAGE_WAITING[part.id], 2);
@@ -188,6 +210,12 @@ function placeAllParts() {
       setBox(fig, part, 2);
       fig.classList.remove('tucked');
     }
+  }
+}
+
+function updateLooseHints() {
+  for (const [id, fig] of figures) {
+    fig.classList.toggle('loose-hint', mode === 'fix' && looseParts.has(id) && hintedParts.has(id));
   }
 }
 
@@ -384,6 +412,26 @@ function playBeepPattern(beeps, gap = 0.12) {
   }
 }
 
+function playClick() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(120, now + 0.04);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  } catch {
+  }
+}
+
 function tryPowerOn() {
   clearPostTimers();
   resetLeds();
@@ -412,39 +460,144 @@ function tryPowerOn() {
   }, 220));
 
   postTimers.push(setTimeout(() => {
+    if (mode === 'fix' && looseParts.has('ram')) {
+      setLed('dram', 'fail');
+      hintedParts.add('ram');
+      updateLooseHints();
+      playBeepPattern([[520, 0.26], [520, 0.26], [520, 0.26]], 0.14);
+      showStatus('3 long beeps and stalled on DRAM LED. Click the loose RAM stick to seat it.', 'warn');
+      return;
+    }
     setLed('dram', 'ok');
     setLed('vga', 'checking');
     showStatus('DRAM ok. Checking VGA...', '');
+
+    postTimers.push(setTimeout(() => {
+      if (mode === 'fix' && looseParts.has('gpu')) {
+        setLed('vga', 'fail');
+        hintedParts.add('gpu');
+        updateLooseHints();
+        screenEl.className = 'no-signal';
+        screenEl.textContent = 'no signal';
+        playBeepPattern([[640, 0.34], [640, 0.1], [640, 0.1], [640, 0.1]], 0.1);
+        showStatus('1 long, 3 short beeps and stalled on VGA LED. Click the sagging GPU to seat it.', 'warn');
+        return;
+      }
+      setLed('vga', 'ok');
+      setLed('boot', 'checking');
+      showStatus('VGA ok. Checking BOOT...', '');
+
+      postTimers.push(setTimeout(() => {
+        if (mode === 'fix' && looseParts.has('ssd')) {
+          setLed('boot', 'fail');
+          hintedParts.add('ssd');
+          updateLooseHints();
+          if (cableOn === 'mobo') {
+            screenEl.className = 'no-signal';
+            screenEl.textContent = 'no signal';
+            showStatus('Stalled on BOOT LED and no signal on monitor. Check the SSD and HDMI cable.', 'warn');
+          } else {
+            playBeepPattern([[880, 0.14]], 0);
+            screenEl.className = 'bios';
+            screenEl.textContent = [
+              'BIOS SETUP',
+              '',
+              'CPU:  Core i7-8700K',
+              'RAM:  32GB DDR4',
+              'NVMe: NOT DETECTED',
+              'GPU:  RTX 3070',
+              '',
+              'No bootable device found'
+            ].join('\n');
+            showStatus('Reached BIOS, stalled on BOOT LED. Click the loose M.2 SSD inside the case.', 'warn');
+          }
+          return;
+        }
+
+        setLed('boot', 'ok');
+        if (cableOn === 'mobo') {
+          screenEl.className = 'no-signal';
+          screenEl.textContent = 'no signal';
+          showStatus('All 4 debug LEDs passed, but no signal. Drag the HDMI cable down to the GPU.', 'warn');
+          return;
+        }
+
+        screenEl.className = 'bios';
+        screenEl.textContent = [
+          'POST OK',
+          '',
+          'CPU:  Core i7-8700K',
+          'RAM:  32GB DDR4',
+          'NVMe: Samsung 980 PRO',
+          'GPU:  RTX 3070',
+          '',
+          'Press DEL to enter BIOS'
+        ].join('\n');
+        playBeepPattern([[880, 0.15]], 0);
+
+        if (mode === 'fix') {
+          caseSolved = true;
+          nextBtn.hidden = false;
+          nextBtn.classList.add('ready');
+          nextBtn.textContent = caseIndex === CASES.length - 1 ? 'replay cases' : 'next case';
+          showStatus(CASES[caseIndex].solved, 'done');
+        } else {
+          buildPosted = true;
+          fixBtn.classList.add('ready');
+          showStatus('Beep. All 4 LEDs cleared and it posted. Try fixing a broken PC next.', 'done');
+        }
+      }, 240));
+    }, 240));
   }, 460));
+}
 
-  postTimers.push(setTimeout(() => {
-    setLed('vga', 'ok');
-    setLed('boot', 'checking');
-    showStatus('VGA ok. Checking BOOT...', '');
-  }, 700));
-
-  postTimers.push(setTimeout(() => {
-    setLed('boot', 'ok');
-    if (cableOn === 'mobo') {
-      screenEl.className = 'no-signal';
-      screenEl.textContent = 'no signal';
-      showStatus('All 4 debug LEDs passed, but no signal. Drag the HDMI cable down to the GPU.', 'warn');
-      return;
+function inspectOrSeatPart(id) {
+  if (looseParts.has(id)) {
+    looseParts.delete(id);
+    hintedParts.delete(id);
+    powerDown();
+    playClick();
+    placeAllParts();
+    updateLooseHints();
+    if (id === 'ram') {
+      showStatus('Pushed the RAM stick in until the latches clicked. Hit power to test.', '');
+    } else if (id === 'gpu') {
+      showStatus('Seated the GPU firmly into the PCIe slot. Hit power to test.', '');
+    } else if (id === 'ssd') {
+      showStatus('Pressed the M.2 SSD flat into the slot. Hit power to test.', '');
     }
-    screenEl.className = 'bios';
-    screenEl.textContent = [
-      'POST OK',
-      '',
-      'CPU:  Core i7-8700K',
-      'RAM:  32GB DDR4',
-      'NVMe: Samsung 980 PRO',
-      'GPU:  RTX 3070',
-      '',
-      'Press DEL to enter BIOS'
-    ].join('\n');
-    playBeepPattern([[880, 0.15]], 0);
-    showStatus('Beep. All 4 LEDs cleared and it posted.', 'done');
-  }, 940));
+    return;
+  }
+
+  if (id === 'ram') showStatus('RAM is seated tightly.', '');
+  else if (id === 'gpu') showStatus('GPU is locked into the PCIe slot.', '');
+  else if (id === 'ssd') showStatus('SSD is flat in the M.2 slot.', '');
+  else if (id === 'cpu') showStatus('CPU is locked under the socket latch.', '');
+  else if (id === 'mobo') showStatus('Motherboard is mounted cleanly on the standoffs.', '');
+}
+
+function loadCase(idx) {
+  caseIndex = idx;
+  caseSolved = false;
+  const c = CASES[caseIndex];
+  looseParts.clear();
+  hintedParts.clear();
+  for (const id of c.loose) looseParts.add(id);
+
+  acPlugged = c.acPlugged;
+  psuOn = c.psuOn;
+  cableOn = c.cableOn;
+  powerDown();
+
+  progress.hidden = false;
+  progress.textContent = `case ${caseIndex + 1}/${CASES.length}`;
+  nextBtn.hidden = true;
+  nextBtn.classList.remove('ready');
+
+  placeAllParts();
+  updateLooseHints();
+  updateFinalScene();
+  showStatus(c.symptom, '');
 }
 
 function getHintText() {
@@ -464,7 +617,7 @@ function showStatus(text, kind) {
   clearTimeout(statusTimer);
   statusEl.textContent = text;
   statusEl.className = kind || '';
-  if (kind === 'warn' && installed.size < 6) {
+  if (kind === 'warn' && mode === 'build' && installed.size < 6) {
     statusTimer = setTimeout(() => {
       if (mode === 'build') {
         statusEl.textContent = getHintText();
@@ -572,6 +725,7 @@ function openPart(part) {
   note.hidden = false;
   progress.hidden = true;
   modeBtn.hidden = true;
+  fixBtn.hidden = true;
 
   seen.add(part.id);
   progress.textContent = `${seen.size}/${PARTS.length} checked`;
@@ -590,8 +744,9 @@ function openPart(part) {
 function resetView() {
   activePart = null;
   note.hidden = true;
-  progress.hidden = mode !== 'guide';
+  progress.hidden = mode === 'build';
   modeBtn.hidden = false;
+  fixBtn.hidden = false;
 
   for (const fig of figures.values()) {
     fig.classList.remove('active', 'dim');
@@ -601,28 +756,59 @@ function resetView() {
 }
 
 function setMode(nextMode) {
+  if (mode === 'build' && nextMode !== 'build') {
+    buildWiring = { cableOn, acPlugged, psuOn };
+  }
   mode = nextMode;
   selectedId = null;
   clearTimeout(statusTimer);
+  powerDown();
   viewport.classList.toggle('build-mode', mode === 'build');
+  viewport.classList.toggle('fix-mode', mode === 'fix');
 
   if (mode === 'build') {
+    cableOn = buildWiring.cableOn;
+    acPlugged = buildWiring.acPlugged;
+    psuOn = buildWiring.psuOn;
     resetView();
+    looseParts.clear();
+    hintedParts.clear();
+    updateLooseHints();
     progress.hidden = true;
+    nextBtn.hidden = true;
     modeBtn.textContent = 'guide';
     modeBtn.classList.remove('ready');
+    fixBtn.textContent = 'fix a pc';
+    fixBtn.classList.toggle('ready', buildPosted);
     statusEl.hidden = false;
     resetBtn.hidden = installed.size === 0;
     placeAllParts();
     updateTargets();
     updateFinalScene();
     showStatus(getHintText(), '');
+  } else if (mode === 'fix') {
+    resetView();
+    resetBtn.hidden = true;
+    statusEl.hidden = false;
+    modeBtn.textContent = 'build it';
+    modeBtn.classList.remove('ready');
+    fixBtn.textContent = 'guide';
+    fixBtn.classList.remove('ready');
+    updateTargets();
+    loadCase(caseIndex);
   } else {
+    looseParts.clear();
+    hintedParts.clear();
+    updateLooseHints();
     statusEl.hidden = true;
     resetBtn.hidden = true;
+    nextBtn.hidden = true;
     progress.hidden = false;
+    progress.textContent = `${seen.size}/${PARTS.length} checked`;
     modeBtn.textContent = 'build it';
-    if (seen.size === PARTS.length) modeBtn.classList.add('ready');
+    modeBtn.classList.toggle('ready', seen.size === PARTS.length);
+    fixBtn.textContent = 'fix a pc';
+    fixBtn.classList.toggle('ready', buildPosted);
     placeAllParts();
     updateTargets();
     updateFinalScene();
@@ -653,6 +839,8 @@ function setupPartEvents(fig, part) {
     e.stopPropagation();
     if (mode === 'guide') {
       openPart(part);
+    } else if (mode === 'fix') {
+      inspectOrSeatPart(part.id);
     }
   });
 
@@ -661,6 +849,8 @@ function setupPartEvents(fig, part) {
     e.preventDefault();
     if (mode === 'guide') {
       openPart(part);
+    } else if (mode === 'fix') {
+      inspectOrSeatPart(part.id);
     } else if (selectedId && selectedId !== part.id && (part.id === 'mobo' || part.id === 'case')) {
       tryPlace(selectedId, part.id);
     } else if (part.id !== 'case' && !installed.has(part.id)) {
@@ -904,7 +1094,15 @@ powerBtn.addEventListener('click', (e) => {
 
 modeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  setMode(mode === 'guide' ? 'build' : 'guide');
+  setMode(mode === 'build' ? 'guide' : 'build');
+});
+fixBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMode(mode === 'fix' ? 'guide' : 'fix');
+});
+nextBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  loadCase((caseIndex + 1) % CASES.length);
 });
 resetBtn.addEventListener('click', (e) => {
   e.stopPropagation();
