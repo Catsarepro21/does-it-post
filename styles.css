@@ -387,3 +387,55 @@ html, body {
   border-color: #8ab87a;
   color: #e4f5dc;
 }
+
+#debug-leds {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  background: rgba(18, 16, 14, 0.9);
+  border: 1px solid #4a4036;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #bfb5a8;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.led-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1;
+}
+
+.led-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3a342e;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.led-row.checking .led-dot {
+  background: #f2c982;
+  box-shadow: 0 0 8px rgba(242, 201, 130, 0.9);
+}
+
+.led-row.ok .led-dot {
+  background: #7ec46b;
+  box-shadow: 0 0 7px rgba(126, 196, 107, 0.75);
+}
+
+.led-row.fail .led-dot {
+  background: #e85a4f;
+  box-shadow: 0 0 9px rgba(232, 90, 79, 0.95);
+}
+
+.led-row.fail {
+  color: #ffd3ce;
+}

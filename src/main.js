@@ -24,6 +24,8 @@ const acInlet = document.getElementById('ac-inlet');
 const psuSwitch = document.getElementById('psu-switch');
 const hdmiEl = document.getElementById('hdmi');
 const powerCordEl = document.getElementById('powercord');
+const debugLedsEl = document.getElementById('debug-leds');
+const ledRows = new Map([...document.querySelectorAll('#debug-leds .led-row')].map((el) => [el.dataset.led, el]));
 
 const seen = new Set();
 const installed = new Set();
@@ -38,6 +40,8 @@ let cableOn = 'mobo';
 let acPlugged = false;
 let psuOn = false;
 let powered = false;
+let audioCtx = null;
+let postTimers = [];
 
 const BOARD_SLOTS = {
   cpu: { rx: 0.485, ry: 0.26,  rw: 0.16, rh: 0.13, rot: 0 },
@@ -240,6 +244,9 @@ function placeBootItems() {
   psuSwitch.style.top = `${acY}px`;
   psuSwitch.classList.toggle('on', psuOn);
 
+  debugLedsEl.style.left = `${c.x + c.w * 0.605}px`;
+  debugLedsEl.style.top = `${c.y + c.h * 0.145}px`;
+
   const hx = (cableOn === 'gpu' ? gpuX : moboX) - 70;
   const hy = (cableOn === 'gpu' ? gpuY : moboY) - 22;
   hdmiEl.style.left = `${hx}px`;
@@ -259,7 +266,7 @@ function placeBootItems() {
 
 function updateFinalScene() {
   const show = isBootStage();
-  for (const el of [monitorEl, portMobo, portGpu, acInlet, psuSwitch, hdmiEl, powerCordEl, powerBtn]) {
+  for (const el of [monitorEl, debugLedsEl, portMobo, portGpu, acInlet, psuSwitch, hdmiEl, powerCordEl, powerBtn]) {
     el.hidden = !show;
   }
   wiresEl.toggleAttribute('hidden', !show);
@@ -275,23 +282,43 @@ function updateFinalScene() {
       screenEl.textContent = '';
     }
   } else {
-    powered = false;
-    screenEl.className = '';
-    screenEl.textContent = '';
+    powerDown();
   }
 
   fitDesk();
+}
+
+function clearPostTimers() {
+  for (const id of postTimers) clearTimeout(id);
+  postTimers = [];
+}
+
+function resetLeds() {
+  for (const row of ledRows.values()) {
+    row.classList.remove('checking', 'ok', 'fail');
+  }
+}
+
+function setLed(name, state) {
+  const row = ledRows.get(name);
+  if (!row) return;
+  row.classList.remove('checking', 'ok', 'fail');
+  if (state) row.classList.add(state);
+}
+
+function powerDown() {
+  clearPostTimers();
+  resetLeds();
+  powered = false;
+  screenEl.className = '';
+  screenEl.textContent = '';
 }
 
 function setCable(target) {
   cableOn = target;
   placeBootItems();
   if (cableOn === 'gpu') {
-    if (powered) {
-      powered = false;
-      screenEl.className = '';
-      screenEl.textContent = '';
-    }
+    if (powered) powerDown();
     showStatus('HDMI is in the GPU now. Try power.', '');
   } else {
     if (powered) {
@@ -306,9 +333,7 @@ function toggleAcCord() {
   acPlugged = !acPlugged;
   placeBootItems();
   if (!acPlugged) {
-    powered = false;
-    screenEl.className = '';
-    screenEl.textContent = '';
+    powerDown();
     showStatus('Power cord unplugged.', '');
   } else {
     showStatus('Power cord is in.', '');
@@ -319,70 +344,107 @@ function togglePsuSwitch() {
   psuOn = !psuOn;
   placeBootItems();
   if (!psuOn) {
-    powered = false;
-    screenEl.className = '';
-    screenEl.textContent = '';
+    powerDown();
     showStatus('PSU switch is off.', '');
   } else {
     showStatus('PSU switch is on I.', '');
   }
 }
 
-function playBeep() {
+function getAudioCtx() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 880;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.16);
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playBeepPattern(beeps, gap = 0.12) {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    let t = ctx.currentTime + 0.01;
+    for (const [freq, dur] of beeps) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = 0.075;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur);
+      t += dur + gap;
+    }
   } catch {
   }
 }
 
 function tryPowerOn() {
+  clearPostTimers();
+  resetLeds();
+  screenEl.className = '';
+  screenEl.textContent = '';
+
   if (!acPlugged) {
     powered = false;
-    screenEl.className = '';
-    screenEl.textContent = '';
     showStatus('Nothing happens. The power cord is still unplugged.', 'warn');
     return;
   }
   if (!psuOn) {
     powered = false;
-    screenEl.className = '';
-    screenEl.textContent = '';
     showStatus('Still dead. Flip the switch on the back of the PSU from O to I.', 'warn');
     return;
   }
 
   powered = true;
-  if (cableOn === 'mobo') {
-    screenEl.className = 'no-signal';
-    screenEl.textContent = 'no signal';
-    showStatus('No signal. Drag the HDMI cable down to the GPU.', 'warn');
-    return;
-  }
+  setLed('cpu', 'checking');
+  showStatus('Powering on... checking CPU.', '');
 
-  screenEl.className = 'bios';
-  screenEl.textContent = [
-    'POST OK',
-    '',
-    'CPU:  Core i7-8700K',
-    'RAM:  32GB DDR4',
-    'NVMe: Samsung 980 PRO',
-    'GPU:  RTX 3070',
-    '',
-    'Press DEL to enter BIOS'
-  ].join('\n');
-  playBeep();
-  showStatus('Beep. It posted.', 'done');
+  postTimers.push(setTimeout(() => {
+    setLed('cpu', 'ok');
+    setLed('dram', 'checking');
+    showStatus('CPU ok. Checking DRAM...', '');
+  }, 220));
+
+  postTimers.push(setTimeout(() => {
+    setLed('dram', 'ok');
+    setLed('vga', 'checking');
+    showStatus('DRAM ok. Checking VGA...', '');
+  }, 460));
+
+  postTimers.push(setTimeout(() => {
+    setLed('vga', 'ok');
+    setLed('boot', 'checking');
+    showStatus('VGA ok. Checking BOOT...', '');
+  }, 700));
+
+  postTimers.push(setTimeout(() => {
+    setLed('boot', 'ok');
+    if (cableOn === 'mobo') {
+      screenEl.className = 'no-signal';
+      screenEl.textContent = 'no signal';
+      showStatus('All 4 debug LEDs passed, but no signal. Drag the HDMI cable down to the GPU.', 'warn');
+      return;
+    }
+    screenEl.className = 'bios';
+    screenEl.textContent = [
+      'POST OK',
+      '',
+      'CPU:  Core i7-8700K',
+      'RAM:  32GB DDR4',
+      'NVMe: Samsung 980 PRO',
+      'GPU:  RTX 3070',
+      '',
+      'Press DEL to enter BIOS'
+    ].join('\n');
+    playBeepPattern([[880, 0.15]], 0);
+    showStatus('Beep. All 4 LEDs cleared and it posted.', 'done');
+  }, 940));
 }
 
 function getHintText() {
@@ -569,6 +631,8 @@ function setMode(nextMode) {
 }
 
 function resetBuild() {
+  clearPostTimers();
+  resetLeds();
   installed.clear();
   selectedId = null;
   cableOn = 'mobo';
